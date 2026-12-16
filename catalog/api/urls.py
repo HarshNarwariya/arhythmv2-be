@@ -1,0 +1,16 @@
+from django.urls import path
+
+from catalog.api import views
+
+urlpatterns = [
+    path(
+        "popular-albums-and-singles/",
+        views.PopularAlbumsAndSinglesView.as_view(),
+        name="popular-albums-and-singles",
+    ),
+    path(
+        "popular-artists/",
+        views.PopularArtistsView.as_view(),
+        name="popular-artists",
+    ),
+]

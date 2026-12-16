@@ -40,7 +40,9 @@ class PopularArtistSerializer(serializers.ModelSerializer):
         ]
 
 
-class RecommendedSongSerializer(serializers.ModelSerializer):
+class PlaybackSongSerializer(serializers.ModelSerializer):
+    """Song payload for lists and the player (includes stream path)."""
+
     artists = serializers.SerializerMethodField()
     album_id = serializers.IntegerField(source="album.id", read_only=True)
     album_title = serializers.CharField(source="album.title", read_only=True)
@@ -51,8 +53,9 @@ class RecommendedSongSerializer(serializers.ModelSerializer):
         model = Song
         fields = [
             "id",
-            "title",
+            "original_name",
             "duration",
+            "url",
             "artists",
             "album_id",
             "album_title",
@@ -62,3 +65,7 @@ class RecommendedSongSerializer(serializers.ModelSerializer):
 
     def get_artists(self, song: Song) -> list[str]:
         return [artist.name for artist in song.artists.all()]
+
+
+# Alias for home recommendations (same shape).
+RecommendedSongSerializer = PlaybackSongSerializer

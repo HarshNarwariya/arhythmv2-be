@@ -1,6 +1,6 @@
 from rest_framework import serializers
 
-from catalog.models import Album, Artist
+from catalog.models import Album, Artist, Song
 
 
 class PopularAlbumSerializer(serializers.ModelSerializer):
@@ -38,3 +38,27 @@ class PopularArtistSerializer(serializers.ModelSerializer):
             "thumbnail_300",
             "thumbnail_1200",
         ]
+
+
+class RecommendedSongSerializer(serializers.ModelSerializer):
+    artists = serializers.SerializerMethodField()
+    album_id = serializers.IntegerField(source="album.id", read_only=True)
+    album_title = serializers.CharField(source="album.title", read_only=True)
+    thumbnail_300 = serializers.CharField(source="album.thumbnail_300", read_only=True)
+    thumbnail_1200 = serializers.CharField(source="album.thumbnail_1200", read_only=True)
+
+    class Meta:
+        model = Song
+        fields = [
+            "id",
+            "title",
+            "duration",
+            "artists",
+            "album_id",
+            "album_title",
+            "thumbnail_300",
+            "thumbnail_1200",
+        ]
+
+    def get_artists(self, song: Song) -> list[str]:
+        return [artist.name for artist in song.artists.all()]

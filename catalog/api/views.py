@@ -4,7 +4,11 @@ from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from catalog.api.serializers import PopularAlbumSerializer, PopularArtistSerializer
+from catalog.api.serializers import (
+    PopularAlbumSerializer,
+    PopularArtistSerializer,
+    RecommendedSongSerializer,
+)
 from catalog.models import Album, Artist, Song
 
 
@@ -45,4 +49,24 @@ class PopularArtistsView(APIView):
 
         artists = Artist.objects.order_by("?")[:limit]
         data = PopularArtistSerializer(artists, many=True).data
+        return Response({"results": data})
+
+
+class RecommendedForTodayView(APIView):
+    """Random song sample for home recommendations (placeholder)."""
+
+    permission_classes = [AllowAny]
+
+    def get(self, request: Request) -> Response:
+        limit = _parse_limit(request)
+
+        songs = (
+            Song.objects.select_related("album")
+            .prefetch_related(
+                Prefetch("artists", queryset=Artist.objects.order_by("name")),
+            )
+            .order_by("?")[:limit]
+        )
+
+        data = RecommendedSongSerializer(songs, many=True).data
         return Response({"results": data})

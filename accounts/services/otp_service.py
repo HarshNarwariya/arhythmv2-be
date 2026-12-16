@@ -1,14 +1,19 @@
 from __future__ import annotations
 
+import logging
 import secrets
+import threading
 from datetime import timedelta
 
 from django.conf import settings
 from django.contrib.auth.hashers import check_password, make_password
+from django.db import transaction
 from django.utils import timezone
 
 from accounts.models import EmailOTP
 from accounts.services.email_service import send_otp_email
+
+logger = logging.getLogger(__name__)
 
 
 class OTPError(Exception):
@@ -20,6 +25,33 @@ class OTPError(Exception):
 
 def _generate_code() -> str:
     return f"{secrets.randbelow(1_000_000):06d}"
+
+
+def _purpose_label(purpose: str) -> str:
+    return {
+        EmailOTP.Purpose.REGISTER: "Registration",
+        EmailOTP.Purpose.PASSWORD_RESET: "Password reset",
+    }.get(purpose, "Verification")
+
+
+def _send_otp_email_async(*, email: str, plain_code: str, purpose: str) -> None:
+    def deliver() -> None:
+        try:
+            send_otp_email(
+                to_email=email,
+                otp_code=plain_code,
+                purpose_label=_purpose_label(purpose),
+            )
+        except Exception:
+            logger.exception("Failed to send OTP email to %s", email)
+
+    def start_thread() -> None:
+        threading.Thread(target=deliver, daemon=True).start()
+
+    if transaction.get_connection().in_atomic_block:
+        transaction.on_commit(start_thread)
+    else:
+        start_thread()
 
 
 def issue_otp(*, email: str, purpose: str) -> None:
@@ -38,16 +70,7 @@ def issue_otp(*, email: str, purpose: str) -> None:
         expires_at=expires_at,
     )
 
-    purpose_label = {
-        EmailOTP.Purpose.REGISTER: "Registration",
-        EmailOTP.Purpose.PASSWORD_RESET: "Password reset",
-    }.get(purpose, "Verification")
-
-    send_otp_email(
-        to_email=email,
-        otp_code=plain_code,
-        purpose_label=purpose_label,
-    )
+    _send_otp_email_async(email=email, plain_code=plain_code, purpose=purpose)
 
 
 def verify_otp(*, email: str, purpose: str, otp_code: str) -> None:

@@ -3,6 +3,11 @@ from django.urls import path
 from accounts.api.views import auth as auth_views
 
 urlpatterns = [
+    path(
+        "username-available/",
+        auth_views.UsernameAvailabilityView.as_view(),
+        name="auth-username-available",
+    ),
     path("register/", auth_views.RegisterView.as_view(), name="auth-register"),
     path(
         "verify-registration/",

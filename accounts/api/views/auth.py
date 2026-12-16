@@ -13,10 +13,11 @@ from accounts.api.serializers.auth import (
     RegisterSerializer,
     ResendOTPSerializer,
     ResetPasswordSerializer,
+    UsernameAvailabilitySerializer,
     UserSerializer,
     VerifyRegistrationSerializer,
 )
-from accounts.models import EmailOTP, PendingRegistration
+from accounts.models import EmailOTP, PendingRegistration, UserProfile
 from accounts.services.otp_service import OTPError, issue_otp, verify_otp
 
 
@@ -54,17 +55,24 @@ class RegisterView(APIView):
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
+        PendingRegistration.objects.filter(username__iexact=username).exclude(
+            email=email
+        ).delete()
+
         PendingRegistration.objects.update_or_create(
             email=email,
             defaults={
                 "username": username,
                 "password": make_password(data["password"]),
+                "display_name": data["display_name"],
+                "date_of_birth": data["date_of_birth"],
+                "gender": data["gender"],
             },
         )
 
         issue_otp(email=email, purpose=EmailOTP.Purpose.REGISTER)
         return Response(
-            {"message": "Verification code sent to your email."},
+            {"message": "Account created. Check your email for the verification code."},
             status=status.HTTP_201_CREATED,
         )
 
@@ -105,9 +113,37 @@ class VerifyRegistrationView(APIView):
             is_active=True,
         )
         user.save()
+        UserProfile.objects.create(
+            user=user,
+            display_name=pending.display_name,
+            date_of_birth=pending.date_of_birth,
+            gender=pending.gender,
+        )
 
         pending.delete()
         return Response(_tokens_for_user(user), status=status.HTTP_201_CREATED)
+
+
+class UsernameAvailabilityView(APIView):
+    permission_classes = [AllowAny]
+
+    def get(self, request):
+        serializer = UsernameAvailabilitySerializer(
+            data={"username": request.query_params.get("username", "")}
+        )
+        serializer.is_valid(raise_exception=True)
+        username = serializer.validated_data["username"]
+
+        if len(username) < 3:
+            return Response(
+                {"available": False, "detail": "Username must be at least 3 characters."}
+            )
+
+        taken = (
+            get_user_model().objects.filter(username__iexact=username).exists()
+            or PendingRegistration.objects.filter(username__iexact=username).exists()
+        )
+        return Response({"available": not taken})
 
 
 class LoginView(APIView):

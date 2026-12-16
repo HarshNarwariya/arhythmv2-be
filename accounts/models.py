@@ -1,4 +1,13 @@
+from django.conf import settings
 from django.db import models
+
+
+class GenderChoices(models.TextChoices):
+    MAN = "man", "Man"
+    WOMAN = "woman", "Woman"
+    NON_BINARY = "non_binary", "Non-binary"
+    SOMETHING_ELSE = "something_else", "Something else"
+    PREFER_NOT_TO_SAY = "prefer_not_to_say", "Prefer not to say"
 
 
 class PendingRegistration(models.Model):
@@ -7,6 +16,9 @@ class PendingRegistration(models.Model):
     username = models.CharField(max_length=150, unique=True)
     email = models.EmailField(unique=True)
     password = models.CharField(max_length=128)
+    display_name = models.CharField(max_length=255)
+    date_of_birth = models.DateField()
+    gender = models.CharField(max_length=32, choices=GenderChoices.choices)
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
@@ -14,6 +26,20 @@ class PendingRegistration(models.Model):
 
     def __str__(self) -> str:
         return f"{self.email} (pending)"
+
+
+class UserProfile(models.Model):
+    user = models.OneToOneField(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="profile",
+    )
+    display_name = models.CharField(max_length=255)
+    date_of_birth = models.DateField()
+    gender = models.CharField(max_length=32, choices=GenderChoices.choices)
+
+    def __str__(self) -> str:
+        return f"Profile({self.user_id})"
 
 
 class EmailOTP(models.Model):

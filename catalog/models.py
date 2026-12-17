@@ -1,3 +1,4 @@
+from django.conf import settings
 from django.db import models
 
 
@@ -157,3 +158,58 @@ class AlbumActor(models.Model):
 
     def __str__(self) -> str:
         return f"{self.album_id} → {self.actor_id}"
+
+
+class Playlist(models.Model):
+    class PrivacyType(models.TextChoices):
+        PUBLIC = "Public", "Public"
+        PRIVATE = "Private", "Private"
+
+    name = models.CharField(max_length=255, unique=True)
+    privacy_type = models.CharField(
+        max_length=7,
+        choices=PrivacyType.choices,
+        default=PrivacyType.PUBLIC,
+    )
+    created_at = models.DateTimeField()
+    updated_at = models.DateTimeField()
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="playlists",
+        db_column="user_id",
+    )
+
+    class Meta:
+        db_table = "songs_playlist"
+        ordering = ["-updated_at"]
+
+    def __str__(self) -> str:
+        return self.name
+
+
+class PlaylistSong(models.Model):
+    playlist = models.ForeignKey(
+        Playlist,
+        on_delete=models.CASCADE,
+        related_name="playlist_songs",
+        db_column="playlist_id",
+    )
+    song = models.ForeignKey(
+        Song,
+        on_delete=models.CASCADE,
+        related_name="playlist_entries",
+        db_column="song_id",
+    )
+
+    class Meta:
+        db_table = "songs_playlistsong"
+        constraints = [
+            models.UniqueConstraint(
+                fields=["playlist", "song"],
+                name="songs_playlistsong_playlist_id_song_id_uniq",
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return f"playlist {self.playlist_id} → song {self.song_id}"

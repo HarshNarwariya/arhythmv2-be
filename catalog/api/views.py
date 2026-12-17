@@ -235,6 +235,68 @@ class ArtistDetailView(APIView):
         return Response(PopularArtistSerializer(artist).data)
 
 
+class AlbumDetailView(APIView):
+    permission_classes = [AllowAny]
+
+    def get(self, request: Request, album_id: int) -> Response:
+        album = _albums_for_search_queryset().filter(pk=album_id).first()
+        if album is None:
+            return Response({"detail": "Album not found."}, status=status.HTTP_404_NOT_FOUND)
+        return Response(PopularAlbumSerializer(album).data)
+
+
+class ActorDetailView(APIView):
+    permission_classes = [AllowAny]
+
+    def get(self, request: Request, actor_id: int) -> Response:
+        actor = Actor.objects.filter(pk=actor_id).first()
+        if actor is None:
+            return Response({"detail": "Actor not found."}, status=status.HTTP_404_NOT_FOUND)
+        return Response(SearchActorSerializer(actor).data)
+
+
+class ActorAlbumsView(APIView):
+    permission_classes = [AllowAny]
+
+    def get(self, request: Request, actor_id: int) -> Response:
+        if not Actor.objects.filter(pk=actor_id).exists():
+            return Response({"detail": "Actor not found."}, status=status.HTTP_404_NOT_FOUND)
+        limit = _parse_search_limit(request, default=24)
+        albums = (
+            _albums_for_search_queryset()
+            .filter(actors__id=actor_id)
+            .distinct()
+            .order_by("title")[:limit]
+        )
+        return Response({"results": PopularAlbumSerializer(albums, many=True).data})
+
+
+class LanguageDetailView(APIView):
+    permission_classes = [AllowAny]
+
+    def get(self, request: Request, language_id: int) -> Response:
+        language = Language.objects.filter(pk=language_id).first()
+        if language is None:
+            return Response({"detail": "Language not found."}, status=status.HTTP_404_NOT_FOUND)
+        return Response(SearchLanguageSerializer(language).data)
+
+
+class LanguageTracksView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request: Request, language_id: int) -> Response:
+        if not Language.objects.filter(pk=language_id).exists():
+            return Response({"detail": "Language not found."}, status=status.HTTP_404_NOT_FOUND)
+        limit = _parse_tracks_limit(request)
+        songs = (
+            _playback_songs_queryset()
+            .filter(languages__id=language_id)
+            .distinct()
+            .order_by("-count", "title")[:limit]
+        )
+        return Response({"results": PlaybackSongSerializer(songs, many=True).data})
+
+
 class PopularArtistsView(APIView):
     """Random artist sample (placeholder until real popularity ranking)."""
 

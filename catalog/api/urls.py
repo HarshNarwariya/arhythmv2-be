@@ -20,6 +20,31 @@ urlpatterns = [
         name="artist-detail",
     ),
     path(
+        "albums/<int:album_id>/",
+        views.AlbumDetailView.as_view(),
+        name="album-detail",
+    ),
+    path(
+        "actors/<int:actor_id>/",
+        views.ActorDetailView.as_view(),
+        name="actor-detail",
+    ),
+    path(
+        "actors/<int:actor_id>/albums/",
+        views.ActorAlbumsView.as_view(),
+        name="actor-albums",
+    ),
+    path(
+        "languages/<int:language_id>/",
+        views.LanguageDetailView.as_view(),
+        name="language-detail",
+    ),
+    path(
+        "languages/<int:language_id>/tracks/",
+        views.LanguageTracksView.as_view(),
+        name="language-tracks",
+    ),
+    path(
         "recommended-for-today/",
         views.RecommendedForTodayView.as_view(),
         name="recommended-for-today",

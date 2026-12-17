@@ -57,6 +57,7 @@ class PlaybackSongSerializer(serializers.ModelSerializer):
             "id",
             "original_name",
             "duration",
+            "count",
             "url",
             "artists",
             "artist_ids",

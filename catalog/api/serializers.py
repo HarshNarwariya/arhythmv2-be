@@ -1,6 +1,7 @@
+from django.db.models import Count, Sum
 from rest_framework import serializers
 
-from catalog.models import Album, Artist, Song
+from catalog.models import Album, Artist, Playlist, Song
 
 
 class PopularAlbumSerializer(serializers.ModelSerializer):
@@ -69,3 +70,59 @@ class PlaybackSongSerializer(serializers.ModelSerializer):
 
 # Alias for home recommendations (same shape).
 RecommendedSongSerializer = PlaybackSongSerializer
+
+
+class LibraryPlaylistSerializer(serializers.ModelSerializer):
+    owner_name = serializers.CharField(source="user.username", read_only=True)
+    thumbnail_300 = serializers.SerializerMethodField()
+
+    class Meta:
+        model = Playlist
+        fields = [
+            "id",
+            "name",
+            "privacy_type",
+            "owner_name",
+            "thumbnail_300",
+            "updated_at",
+        ]
+
+    def get_thumbnail_300(self, playlist: Playlist) -> str:
+        annotated = getattr(playlist, "cover_thumbnail_300", None)
+        if annotated:
+            return annotated
+        return ""
+
+
+class PlaylistDetailSerializer(serializers.ModelSerializer):
+    owner_name = serializers.CharField(source="user.username", read_only=True)
+    thumbnail_300 = serializers.SerializerMethodField()
+    song_count = serializers.IntegerField(read_only=True)
+    total_duration_seconds = serializers.FloatField(read_only=True)
+
+    class Meta:
+        model = Playlist
+        fields = [
+            "id",
+            "name",
+            "privacy_type",
+            "owner_name",
+            "thumbnail_300",
+            "song_count",
+            "total_duration_seconds",
+            "created_at",
+            "updated_at",
+        ]
+
+    def get_thumbnail_300(self, playlist: Playlist) -> str:
+        annotated = getattr(playlist, "cover_thumbnail_300", None)
+        if annotated:
+            return annotated
+        return ""
+
+
+def annotate_playlist_stats(queryset):
+    return queryset.annotate(
+        song_count=Count("playlist_songs", distinct=True),
+        total_duration_seconds=Sum("playlist_songs__song__duration"),
+    )

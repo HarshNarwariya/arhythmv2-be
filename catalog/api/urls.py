@@ -29,4 +29,19 @@ urlpatterns = [
         views.ArtistTracksView.as_view(),
         name="artist-tracks",
     ),
+    path(
+        "me/playlists/",
+        views.MyPlaylistsView.as_view(),
+        name="my-playlists",
+    ),
+    path(
+        "playlists/<int:playlist_id>/",
+        views.PlaylistDetailView.as_view(),
+        name="playlist-detail",
+    ),
+    path(
+        "playlists/<int:playlist_id>/tracks/",
+        views.PlaylistTracksView.as_view(),
+        name="playlist-tracks",
+    ),
 ]

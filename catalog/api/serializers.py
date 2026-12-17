@@ -45,6 +45,7 @@ class PlaybackSongSerializer(serializers.ModelSerializer):
     """Song payload for lists and the player (includes stream path)."""
 
     artists = serializers.SerializerMethodField()
+    artist_ids = serializers.SerializerMethodField()
     album_id = serializers.IntegerField(source="album.id", read_only=True)
     album_title = serializers.CharField(source="album.title", read_only=True)
     thumbnail_300 = serializers.CharField(source="album.thumbnail_300", read_only=True)
@@ -58,6 +59,7 @@ class PlaybackSongSerializer(serializers.ModelSerializer):
             "duration",
             "url",
             "artists",
+            "artist_ids",
             "album_id",
             "album_title",
             "thumbnail_300",
@@ -66,6 +68,9 @@ class PlaybackSongSerializer(serializers.ModelSerializer):
 
     def get_artists(self, song: Song) -> list[str]:
         return [artist.name for artist in song.artists.all()]
+
+    def get_artist_ids(self, song: Song) -> list[int]:
+        return list(song.artists.order_by("name").values_list("id", flat=True))
 
 
 # Alias for home recommendations (same shape).

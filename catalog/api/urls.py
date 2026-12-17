@@ -14,6 +14,11 @@ urlpatterns = [
         name="popular-artists",
     ),
     path(
+        "artists/<int:artist_id>/",
+        views.ArtistDetailView.as_view(),
+        name="artist-detail",
+    ),
+    path(
         "recommended-for-today/",
         views.RecommendedForTodayView.as_view(),
         name="recommended-for-today",

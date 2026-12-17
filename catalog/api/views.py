@@ -88,6 +88,16 @@ class PopularAlbumsAndSinglesView(APIView):
         return Response({"results": data})
 
 
+class ArtistDetailView(APIView):
+    permission_classes = [AllowAny]
+
+    def get(self, request: Request, artist_id: int) -> Response:
+        artist = Artist.objects.filter(pk=artist_id).first()
+        if artist is None:
+            return Response({"detail": "Artist not found."}, status=status.HTTP_404_NOT_FOUND)
+        return Response(PopularArtistSerializer(artist).data)
+
+
 class PopularArtistsView(APIView):
     """Random artist sample (placeholder until real popularity ranking)."""
 

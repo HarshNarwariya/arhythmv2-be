@@ -144,8 +144,9 @@ REST_FRAMEWORK = {
 }
 
 SIMPLE_JWT = {
-    "ACCESS_TOKEN_LIFETIME": timedelta(hours=1),
-    "REFRESH_TOKEN_LIFETIME": timedelta(days=7),
+    # Effectively non-expiring for local/dev; tokens still carry `exp` far in the future.
+    "ACCESS_TOKEN_LIFETIME": timedelta(days=365 * 100),
+    "REFRESH_TOKEN_LIFETIME": timedelta(days=365 * 100),
     "ROTATE_REFRESH_TOKENS": False,
 }
 

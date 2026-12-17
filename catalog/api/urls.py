@@ -66,6 +66,31 @@ urlpatterns = [
         name="my-playlists",
     ),
     path(
+        "me/liked-songs/",
+        views.LikedSongsDetailView.as_view(),
+        name="liked-songs-detail",
+    ),
+    path(
+        "me/liked-songs/tracks/",
+        views.LikedSongsTracksView.as_view(),
+        name="liked-songs-tracks",
+    ),
+    path(
+        "me/liked-songs/ids/",
+        views.LikedSongIdsView.as_view(),
+        name="liked-songs-ids",
+    ),
+    path(
+        "me/liked-songs/add/",
+        views.LikedSongCreateView.as_view(),
+        name="liked-songs-add",
+    ),
+    path(
+        "me/liked-songs/<int:song_id>/",
+        views.LikedSongDestroyView.as_view(),
+        name="liked-songs-remove",
+    ),
+    path(
         "playlists/<int:playlist_id>/",
         views.PlaylistDetailView.as_view(),
         name="playlist-detail",

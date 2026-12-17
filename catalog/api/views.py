@@ -2,7 +2,8 @@ from __future__ import annotations
 
 from typing import Optional
 
-from django.db.models import OuterRef, Prefetch, Q, Subquery
+from django.db.models import OuterRef, Prefetch, Q, Subquery, Sum
+from django.utils import timezone
 from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.request import Request
 from rest_framework.response import Response
@@ -22,7 +23,18 @@ from catalog.api.serializers import (
     SearchSongSerializer,
     annotate_playlist_stats,
 )
-from catalog.models import Actor, Album, Artist, Language, Playlist, PlaylistSong, Song
+from catalog.models import (
+    Actor,
+    Album,
+    Artist,
+    Language,
+    LikedSong,
+    Playlist,
+    PlaylistSong,
+    Song,
+)
+
+LIKED_SONGS_TITLE = "Liked Songs"
 
 
 def _parse_limit(request: Request) -> int:
@@ -406,6 +418,41 @@ class PlaylistTracksView(APIView):
         return Response({"results": PlaybackSongSerializer(songs, many=True).data})
 
 
+def _liked_songs_queryset(user):
+    return (
+        LikedSong.objects.filter(user=user)
+        .select_related("song__album")
+        .prefetch_related(
+            Prefetch("song__artists", queryset=Artist.objects.order_by("name")),
+        )
+        .order_by("-created_at")
+    )
+
+
+def _liked_songs_summary(user) -> dict:
+    queryset = _liked_songs_for_stats(user)
+    song_count = queryset.count()
+    latest = _liked_songs_queryset(user).first()
+    thumbnail_300 = ""
+    if latest and latest.song.album_id:
+        thumbnail_300 = latest.song.album.thumbnail_300 or ""
+    updated_at = latest.created_at if latest else timezone.now()
+    total_duration = queryset.aggregate(total=Sum("song__duration"))["total"]
+    return {
+        "name": LIKED_SONGS_TITLE,
+        "privacy_type": "Private",
+        "owner_name": user.get_username(),
+        "thumbnail_300": thumbnail_300,
+        "song_count": song_count,
+        "total_duration_seconds": float(total_duration) if total_duration else None,
+        "updated_at": updated_at,
+    }
+
+
+def _liked_songs_for_stats(user):
+    return LikedSong.objects.filter(user=user).select_related("song")
+
+
 class MyPlaylistsView(APIView):
     """Playlists owned by the authenticated user (library sidebar / full list)."""
 
@@ -414,12 +461,80 @@ class MyPlaylistsView(APIView):
     def get(self, request: Request) -> Response:
         limit = _parse_library_playlist_limit(request)
         queryset = _playlists_for_user_queryset(request.user)
-        total = queryset.count()
+        playlist_total = queryset.count()
         playlists = queryset[:limit]
         return Response(
             {
+                "liked_songs": _liked_songs_summary(request.user),
                 "results": LibraryPlaylistSerializer(playlists, many=True).data,
-                "total": total,
+                "total": playlist_total + 1,
                 "limit": limit,
             }
         )
+
+
+class LikedSongsDetailView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request: Request) -> Response:
+        summary = _liked_songs_summary(request.user)
+        return Response(
+            {
+                "id": "liked",
+                "name": summary["name"],
+                "privacy_type": summary["privacy_type"],
+                "owner_name": summary["owner_name"],
+                "thumbnail_300": summary["thumbnail_300"],
+                "song_count": summary["song_count"],
+                "total_duration_seconds": summary["total_duration_seconds"],
+                "created_at": summary["updated_at"],
+                "updated_at": summary["updated_at"],
+            }
+        )
+
+
+class LikedSongsTracksView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request: Request) -> Response:
+        limit = _parse_tracks_limit(request)
+        links = _liked_songs_queryset(request.user)[:limit]
+        songs = [link.song for link in links]
+        return Response({"results": PlaybackSongSerializer(songs, many=True).data})
+
+
+class LikedSongIdsView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request: Request) -> Response:
+        song_ids = list(
+            LikedSong.objects.filter(user=request.user).values_list("song_id", flat=True),
+        )
+        return Response({"song_ids": song_ids})
+
+
+class LikedSongCreateView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request: Request) -> Response:
+        try:
+            song_id = int(request.data.get("song_id"))
+        except (TypeError, ValueError):
+            return Response(
+                {"detail": "song_id is required."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        if not Song.objects.filter(pk=song_id).exists():
+            return Response({"detail": "Song not found."}, status=status.HTTP_404_NOT_FOUND)
+        LikedSong.objects.get_or_create(user=request.user, song_id=song_id)
+        return Response({"liked": True, "song_id": song_id}, status=status.HTTP_201_CREATED)
+
+
+class LikedSongDestroyView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def delete(self, request: Request, song_id: int) -> Response:
+        deleted, _ = LikedSong.objects.filter(user=request.user, song_id=song_id).delete()
+        if not deleted:
+            return Response({"detail": "Song not in liked songs."}, status=status.HTTP_404_NOT_FOUND)
+        return Response({"liked": False, "song_id": song_id})

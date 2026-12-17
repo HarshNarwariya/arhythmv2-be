@@ -160,6 +160,35 @@ class AlbumActor(models.Model):
         return f"{self.album_id} → {self.actor_id}"
 
 
+class LikedSong(models.Model):
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="song_likes",
+        db_column="user_id",
+    )
+    song = models.ForeignKey(
+        Song,
+        on_delete=models.CASCADE,
+        related_name="user_likes",
+        db_column="song_id",
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        db_table = "catalog_likedsong"
+        ordering = ["-created_at"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["user", "song"],
+                name="catalog_likedsong_user_song_uniq",
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.user_id} ♥ {self.song_id}"
+
+
 class Playlist(models.Model):
     class PrivacyType(models.TextChoices):
         PUBLIC = "Public", "Public"

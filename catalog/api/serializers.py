@@ -1,7 +1,7 @@
 from django.db.models import Count, Sum
 from rest_framework import serializers
 
-from catalog.models import Album, Artist, Playlist, Song
+from catalog.models import Actor, Album, Artist, Language, Playlist, Song
 
 
 class PopularAlbumSerializer(serializers.ModelSerializer):
@@ -75,6 +75,39 @@ class PlaybackSongSerializer(serializers.ModelSerializer):
 
 # Alias for home recommendations (same shape).
 RecommendedSongSerializer = PlaybackSongSerializer
+
+
+class SearchSongSerializer(serializers.ModelSerializer):
+    """Search hit for songs (no stream URL; playback loads song detail separately)."""
+
+    artists = serializers.SerializerMethodField()
+    album_title = serializers.CharField(source="album.title", read_only=True)
+    thumbnail_300 = serializers.CharField(source="album.thumbnail_300", read_only=True)
+
+    class Meta:
+        model = Song
+        fields = [
+            "id",
+            "original_name",
+            "artists",
+            "album_title",
+            "thumbnail_300",
+        ]
+
+    def get_artists(self, song: Song) -> list[str]:
+        return [artist.name for artist in song.artists.all()]
+
+
+class SearchActorSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = Actor
+        fields = ["id", "name", "thumbnail_300", "thumbnail_1200"]
+
+
+class SearchLanguageSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = Language
+        fields = ["id", "name"]
 
 
 class LibraryPlaylistSerializer(serializers.ModelSerializer):

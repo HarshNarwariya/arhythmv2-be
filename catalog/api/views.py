@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from typing import Optional
 
-from django.db.models import OuterRef, Prefetch, Subquery
+from django.db.models import OuterRef, Prefetch, Q, Subquery
 from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.request import Request
 from rest_framework.response import Response
@@ -17,9 +17,12 @@ from catalog.api.serializers import (
     PopularAlbumSerializer,
     PopularArtistSerializer,
     RecommendedSongSerializer,
+    SearchActorSerializer,
+    SearchLanguageSerializer,
+    SearchSongSerializer,
     annotate_playlist_stats,
 )
-from catalog.models import Album, Artist, Playlist, PlaylistSong, Song
+from catalog.models import Actor, Album, Artist, Language, Playlist, PlaylistSong, Song
 
 
 def _parse_limit(request: Request) -> int:
@@ -55,6 +58,17 @@ def _playlists_for_user_queryset(user):
     )
 
 
+SEARCH_MAX_LIMIT = 50
+
+
+def _parse_search_limit(request: Request, default: int = 8) -> int:
+    try:
+        limit = int(request.query_params.get("limit", str(default)))
+    except (TypeError, ValueError):
+        limit = default
+    return max(1, min(limit, SEARCH_MAX_LIMIT))
+
+
 def _parse_tracks_limit(request: Request) -> int:
     try:
         limit = int(request.query_params.get("limit", "200"))
@@ -67,6 +81,129 @@ def _playback_songs_queryset():
     return Song.objects.select_related("album").prefetch_related(
         Prefetch("artists", queryset=Artist.objects.order_by("name")),
     )
+
+
+def _albums_for_search_queryset():
+    songs_qs = Song.objects.prefetch_related(
+        Prefetch("artists", queryset=Artist.objects.order_by("name")),
+    )
+    return Album.objects.prefetch_related(Prefetch("songs", queryset=songs_qs))
+
+
+class CatalogSearchView(APIView):
+    """Search artists, albums, songs, actors, and languages."""
+
+    permission_classes = [AllowAny]
+
+    def get(self, request: Request) -> Response:
+        limit = _parse_search_limit(request)
+        actor_id_raw = request.query_params.get("actor_id")
+        language_id_raw = request.query_params.get("language_id")
+
+        if actor_id_raw:
+            try:
+                actor_id = int(actor_id_raw)
+            except (TypeError, ValueError):
+                return Response(
+                    {"detail": "Invalid actor_id."},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+            actor = Actor.objects.filter(pk=actor_id).first()
+            if actor is None:
+                return Response({"detail": "Actor not found."}, status=status.HTTP_404_NOT_FOUND)
+            albums = (
+                _albums_for_search_queryset()
+                .filter(actors__id=actor_id)
+                .distinct()
+                .order_by("title")[:limit]
+            )
+            return Response(
+                {
+                    "query": actor.name,
+                    "actor": SearchActorSerializer(actor).data,
+                    "artists": [],
+                    "albums": PopularAlbumSerializer(albums, many=True).data,
+                    "songs": [],
+                    "actors": [],
+                    "languages": [],
+                }
+            )
+
+        if language_id_raw:
+            try:
+                language_id = int(language_id_raw)
+            except (TypeError, ValueError):
+                return Response(
+                    {"detail": "Invalid language_id."},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+            language = Language.objects.filter(pk=language_id).first()
+            if language is None:
+                return Response(
+                    {"detail": "Language not found."},
+                    status=status.HTTP_404_NOT_FOUND,
+                )
+            songs = (
+                _playback_songs_queryset()
+                .filter(languages__id=language_id)
+                .distinct()
+                .order_by("-count", "title")[:limit]
+            )
+            return Response(
+                {
+                    "query": language.name,
+                    "language": SearchLanguageSerializer(language).data,
+                    "artists": [],
+                    "albums": [],
+                    "songs": SearchSongSerializer(songs, many=True).data,
+                    "actors": [],
+                    "languages": [],
+                }
+            )
+
+        query = (request.query_params.get("q") or "").strip()
+        if len(query) < 1:
+            return Response(
+                {
+                    "query": "",
+                    "artists": [],
+                    "albums": [],
+                    "songs": [],
+                    "actors": [],
+                    "languages": [],
+                }
+            )
+
+        artists = Artist.objects.filter(name__icontains=query).order_by("name")[:limit]
+        actors = Actor.objects.filter(name__icontains=query).order_by("name")[:limit]
+        languages = Language.objects.filter(name__icontains=query).order_by("name")[:limit]
+        albums = (
+            _albums_for_search_queryset()
+            .filter(Q(title__icontains=query) | Q(code__icontains=query))
+            .order_by("title")[:limit]
+        )
+        songs = (
+            _playback_songs_queryset()
+            .filter(
+                Q(original_name__icontains=query)
+                | Q(title__icontains=query)
+                | Q(album__title__icontains=query)
+                | Q(artists__name__icontains=query)
+            )
+            .distinct()
+            .order_by("-count", "title")[:limit]
+        )
+
+        return Response(
+            {
+                "query": query,
+                "artists": PopularArtistSerializer(artists, many=True).data,
+                "albums": PopularAlbumSerializer(albums, many=True).data,
+                "songs": SearchSongSerializer(songs, many=True).data,
+                "actors": SearchActorSerializer(actors, many=True).data,
+                "languages": SearchLanguageSerializer(languages, many=True).data,
+            }
+        )
 
 
 class PopularAlbumsAndSinglesView(APIView):

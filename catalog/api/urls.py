@@ -3,6 +3,7 @@ from django.urls import path
 from catalog.api import views
 
 urlpatterns = [
+    path("search/", views.CatalogSearchView.as_view(), name="catalog-search"),
     path(
         "popular-albums-and-singles/",
         views.PopularAlbumsAndSinglesView.as_view(),

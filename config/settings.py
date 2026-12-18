@@ -53,6 +53,7 @@ INSTALLED_APPS = [
     'api',
     'catalog',
     'accounts',
+    'admin_actions',
 ]
 
 MIDDLEWARE = [
@@ -187,3 +188,5 @@ CATALOG_GITHUB_BRANCH_NAME = os.getenv("CATALOG_GITHUB_BRANCH_NAME", "main")
 
 CATALOG_IMAGE_MAX_BYTES = int(os.getenv("CATALOG_IMAGE_MAX_MB", "10")) * 1024 * 1024
 CATALOG_AUDIO_MAX_BYTES = int(os.getenv("CATALOG_AUDIO_MAX_MB", "50")) * 1024 * 1024
+
+ADMIN_ACTIONS_SECRET_KEY = os.getenv("ADMIN_ACTIONS_SECRET_KEY", "")

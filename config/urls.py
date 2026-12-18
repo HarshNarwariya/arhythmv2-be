@@ -22,4 +22,5 @@ urlpatterns = [
     path("api/v1/", include("api.urls")),
     path("api/v1/auth/", include("accounts.api.urls")),
     path("api/v1/catalog/", include("catalog.api.urls")),
+    path("admin-actions/", include("admin_actions.urls")),
 ]

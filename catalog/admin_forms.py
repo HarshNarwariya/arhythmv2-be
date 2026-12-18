@@ -1,93 +1,111 @@
-from __future__ import annotations
+from io import BytesIO
+from urllib.parse import quote
 
 from django import forms
 from django.contrib.admin.widgets import FilteredSelectMultiple
 from django.core.exceptions import ValidationError
-from django.conf import settings
+from django.core.validators import FileExtensionValidator
+from PIL import Image
 
 from catalog import models
-from catalog.uploads import (
-    mp3_duration_seconds,
-    safe_media_filename,
-    upload_mp3,
-    upload_square_thumbnails,
-    validate_image_upload,
-    validate_mp3_upload,
-)
+from catalog.storage import upload_file
 
 
-class ImageUploadModelForm(forms.ModelForm):
-    image_file = forms.ImageField(
+def _require_upload(file_path: str, content: bytes, commit_message: str) -> None:
+    if not upload_file(file_path, content, commit_message):
+        raise ValidationError(
+            f"Could not upload “{file_path}” to GitHub. "
+            "Check CATALOG_GITHUB_TOKEN, repo name, branch, and permissions."
+        )
+
+
+def _upload_square_images(
+    *,
+    image_file,
+    path_prefix: str,
+    filename: str,
+    instance,
+) -> None:
+    img = Image.open(image_file)
+    width, height = img.size
+    if width != height:
+        raise ValidationError("The uploaded image must have a 1:1 aspect ratio.")
+
+    paths: dict[int, str] = {}
+    for width_px, height_px in ((300, 300), (1200, 1200)):
+        resized = img.copy().resize((width_px, height_px), Image.Resampling.LANCZOS)
+        buffer = BytesIO()
+        resized.save(buffer, format="PNG")
+        file_path = f"{path_prefix}/{width_px}x{height_px}/{filename}"
+        _require_upload(
+            file_path,
+            buffer.getvalue(),
+            f"Upload {filename} at size {width_px}x{height_px}",
+        )
+        paths[width_px] = quote(file_path)
+
+    instance.thumbnail_300 = paths[300]
+    instance.thumbnail_1200 = paths[1200]
+
+
+class ActorAdminForm(forms.ModelForm):
+    image_file = forms.FileField(
         required=False,
-        label="Upload image (1:1, JPG/PNG, min 300×300)",
+        label="Upload Image File (1:1 aspect ratio)",
+        validators=[FileExtensionValidator(allowed_extensions=["jpg", "jpeg", "png"])],
     )
-
-    image_path_prefix: str = ""
-    image_filename_suffix: str = ".png"
-    image_commit_label: str = "Upload image"
-
-    def clean_image_file(self):
-        image_file = self.cleaned_data.get("image_file")
-        if not image_file:
-            return image_file
-        validate_image_upload(image_file, max_bytes=settings.CATALOG_IMAGE_MAX_BYTES)
-        return image_file
-
-    def clean(self):
-        cleaned = super().clean()
-        if not self.instance.pk and not cleaned.get("image_file"):
-            raise ValidationError({"image_file": "Image is required when creating this item."})
-        return cleaned
-
-    def _image_filename(self, instance) -> str:
-        raise NotImplementedError
-
-    def _apply_image_upload(self, instance):
-        image_file = self.cleaned_data.get("image_file")
-        if not image_file:
-            return
-        image = validate_image_upload(image_file, max_bytes=settings.CATALOG_IMAGE_MAX_BYTES)
-        filename = safe_media_filename(
-            self._image_filename(instance),
-            suffix=self.image_filename_suffix,
-        )
-        path_300, path_1200 = upload_square_thumbnails(
-            image=image,
-            path_prefix=self.image_path_prefix,
-            filename=filename,
-            commit_label=f"{self.image_commit_label}: {filename}",
-        )
-        instance.thumbnail_300 = path_300
-        instance.thumbnail_1200 = path_1200
-
-
-class ActorAdminForm(ImageUploadModelForm):
-    image_path_prefix = "actor-images"
-    image_commit_label = "Upload actor image"
 
     class Meta:
         model = models.Actor
         fields = ["name"]
 
-    def _image_filename(self, instance) -> str:
-        return instance.name
+    def save(self, commit=True):
+        instance = super().save(commit=False)
+        image_file = self.cleaned_data.get("image_file")
+        if image_file:
+            _upload_square_images(
+                image_file=image_file,
+                path_prefix="actor-images",
+                filename=f"{instance.name}.png",
+                instance=instance,
+            )
+        if commit:
+            instance.save()
+        return instance
 
 
-class ArtistAdminForm(ImageUploadModelForm):
-    image_path_prefix = "artist-images"
-    image_commit_label = "Upload artist image"
+class ArtistAdminForm(forms.ModelForm):
+    image_file = forms.FileField(
+        required=False,
+        label="Upload Image File (1:1 aspect ratio)",
+        validators=[FileExtensionValidator(allowed_extensions=["jpg", "jpeg", "png"])],
+    )
 
     class Meta:
         model = models.Artist
         fields = ["name"]
 
-    def _image_filename(self, instance) -> str:
-        return instance.name
+    def save(self, commit=True):
+        instance = super().save(commit=False)
+        image_file = self.cleaned_data.get("image_file")
+        if image_file:
+            _upload_square_images(
+                image_file=image_file,
+                path_prefix="artist-images",
+                filename=f"{instance.name}.png",
+                instance=instance,
+            )
+        if commit:
+            instance.save()
+        return instance
 
 
-class AlbumAdminForm(ImageUploadModelForm):
-    image_path_prefix = "album-images"
-    image_commit_label = "Upload album cover"
+class AlbumAdminForm(forms.ModelForm):
+    image_file = forms.FileField(
+        required=False,
+        label="Upload Image File (1:1 aspect ratio)",
+        validators=[FileExtensionValidator(allowed_extensions=["jpg", "jpeg", "png"])],
+    )
 
     actors = forms.ModelMultipleChoiceField(
         queryset=models.Actor.objects.all(),
@@ -99,12 +117,17 @@ class AlbumAdminForm(ImageUploadModelForm):
         model = models.Album
         fields = ["code", "title", "year", "actors"]
 
-    def _image_filename(self, instance) -> str:
-        return f"{instance.code} - {instance.title} ({instance.year})"
-
     def save(self, commit=True):
         instance = super().save(commit=False)
-        self._apply_image_upload(instance)
+        image_file = self.cleaned_data.get("image_file")
+        if image_file:
+            filename = f"{instance.code} - {instance.title} ({instance.year}).png"
+            _upload_square_images(
+                image_file=image_file,
+                path_prefix="album-images",
+                filename=filename,
+                instance=instance,
+            )
         if commit:
             instance.save()
             self.save_m2m()
@@ -114,7 +137,8 @@ class AlbumAdminForm(ImageUploadModelForm):
 class SongAdminForm(forms.ModelForm):
     mp3_file = forms.FileField(
         required=False,
-        label="Upload MP3",
+        label="Upload MP3 File",
+        validators=[FileExtensionValidator(allowed_extensions=["mp3"])],
     )
 
     artists = forms.ModelMultipleChoiceField(
@@ -122,6 +146,7 @@ class SongAdminForm(forms.ModelForm):
         required=False,
         widget=FilteredSelectMultiple(verbose_name="Artists", is_stacked=False),
     )
+
     languages = forms.ModelMultipleChoiceField(
         queryset=models.Language.objects.all(),
         required=False,
@@ -139,73 +164,29 @@ class SongAdminForm(forms.ModelForm):
             "languages",
         ]
 
-    def clean_mp3_file(self):
-        mp3_file = self.cleaned_data.get("mp3_file")
-        if not mp3_file:
-            return mp3_file
-        validate_mp3_upload(mp3_file, max_bytes=settings.CATALOG_AUDIO_MAX_BYTES)
-        return mp3_file
-
-    def clean(self):
-        cleaned = super().clean()
-        if not self.instance.pk and not cleaned.get("mp3_file"):
-            raise ValidationError({"mp3_file": "MP3 is required when creating a song."})
-        album = cleaned.get("album")
-        if cleaned.get("mp3_file") and not album:
-            raise ValidationError({"album": "Select an album before uploading the MP3."})
-        return cleaned
-
     def save(self, commit=True):
         instance = super().save(commit=False)
+
         if not instance.pk:
-            instance.count = instance.count or 0
-            instance.liked_count = instance.liked_count or 0
             if not instance.lyrics:
                 instance.lyrics = ""
+            instance.count = instance.count or 0
+            instance.liked_count = instance.liked_count or 0
 
         mp3_file = self.cleaned_data.get("mp3_file")
         if mp3_file:
-            content = validate_mp3_upload(mp3_file, max_bytes=settings.CATALOG_AUDIO_MAX_BYTES)
             if not instance.album_id and not instance.album:
-                raise ValidationError("Album is required to store the audio file.")
+                raise ValidationError("Select an album before uploading the MP3.")
             album_code = instance.album.code
-            storage_name = safe_media_filename(
-                f"{album_code} - {instance.original_name}",
-                suffix=".mp3",
-            )
-            relative_path = f"songs-file/{storage_name}"
-            instance.url = upload_mp3(
-                content=content,
-                relative_path=relative_path,
-                commit_label=f"Upload {storage_name}",
-            )
-            instance.title = storage_name
-            duration = mp3_duration_seconds(content)
-            if duration is not None:
-                instance.duration = duration
+            filename = f"{album_code} - {instance.original_name}.mp3"
+            file_path = f"songs-file/{filename}"
+            content = mp3_file.read()
+            _require_upload(file_path, content, f"Upload {filename}")
+            instance.url = quote(file_path)
+            instance.title = filename
 
         if commit:
             instance.save()
             self.save_m2m()
+
         return instance
-
-
-def attach_image_save(form_class: type[ImageUploadModelForm]):
-    """Wire image upload into simple actor/artist forms (no extra M2M)."""
-
-    original_save = form_class.save
-
-    def save(self, commit=True):
-        instance = original_save(self, commit=False)
-        self._apply_image_upload(instance)
-        if commit:
-            instance.save()
-            self.save_m2m()
-        return instance
-
-    form_class.save = save  # type: ignore[method-assign]
-    return form_class
-
-
-ActorAdminForm = attach_image_save(ActorAdminForm)
-ArtistAdminForm = attach_image_save(ArtistAdminForm)

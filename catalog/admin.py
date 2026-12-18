@@ -1,12 +1,28 @@
-from urllib.parse import unquote
-
-from django.contrib import admin
+from django.contrib import admin, messages
 from django.utils.html import format_html
 from django.utils.safestring import mark_safe
 
 from catalog import admin_forms, models
-from catalog.github_storage import delete_file
 from catalog.media_urls import catalog_media_url
+from catalog.storage import delete_stored_path
+
+
+def _delete_songs_media(songs, *, request=None) -> list[str]:
+    failures: list[str] = []
+    for song in songs:
+        if not song.url:
+            continue
+        ok = delete_stored_path(song.url, f"Delete {song.title}")
+        if not ok:
+            failures.append(song.title)
+    if request and failures:
+        messages.warning(
+            request,
+            "Some song files could not be deleted from GitHub: "
+            + ", ".join(failures[:5])
+            + ("…" if len(failures) > 5 else ""),
+        )
+    return failures
 
 
 class ThumbnailAdminMixin:
@@ -24,19 +40,28 @@ class ThumbnailAdminMixin:
 
     custom_thumbnail_preview.short_description = "Preview"
 
-    def _delete_thumbnails(self, obj, label: str) -> None:
+    def _delete_thumbnails(self, obj, label: str, request=None) -> list[str]:
+        failures: list[str] = []
         for field_name in ("thumbnail_300", "thumbnail_1200"):
             stored = getattr(obj, field_name, "")
-            if stored:
-                delete_file(unquote(stored), f"Delete {field_name} for {label}")
+            if not stored:
+                continue
+            if not delete_stored_path(stored, f"Delete {field_name} for {label}"):
+                failures.append(field_name)
+        if request and failures:
+            messages.warning(
+                request,
+                f"Could not delete some GitHub images for “{label}”: {', '.join(failures)}",
+            )
+        return failures
 
     def delete_model(self, request, obj):
-        self._delete_thumbnails(obj, str(obj))
+        self._delete_thumbnails(obj, str(obj), request=request)
         super().delete_model(request, obj)
 
     def delete_queryset(self, request, queryset):
         for obj in queryset:
-            self._delete_thumbnails(obj, str(obj))
+            self._delete_thumbnails(obj, str(obj), request=request)
         super().delete_queryset(request, queryset)
 
 
@@ -115,6 +140,18 @@ class AlbumAdmin(ThumbnailAdminMixin, admin.ModelAdmin):
     search_fields = ["title", "code", "actors__name"]
     list_display = ["id", "code", "title", "year"]
     inlines = [AlbumSongInline]
+
+    def delete_model(self, request, obj):
+        _delete_songs_media(obj.songs.all(), request=request)
+        self._delete_thumbnails(obj, str(obj), request=request)
+        super().delete_model(request, obj)
+
+    def delete_queryset(self, request, queryset):
+        for album in queryset:
+            _delete_songs_media(album.songs.all(), request=request)
+        for album in queryset:
+            self._delete_thumbnails(album, str(album), request=request)
+        super().delete_queryset(request, queryset)
 
     def get_fields(self, request, obj=None):
         if obj:
@@ -225,14 +262,11 @@ class SongAdmin(admin.ModelAdmin):
         )
 
     def delete_model(self, request, obj):
-        if obj.url:
-            delete_file(unquote(obj.url), f"Delete song file {obj.title}")
+        _delete_songs_media([obj], request=request)
         super().delete_model(request, obj)
 
     def delete_queryset(self, request, queryset):
-        for obj in queryset:
-            if obj.url:
-                delete_file(unquote(obj.url), f"Delete song file {obj.title}")
+        _delete_songs_media(queryset, request=request)
         super().delete_queryset(request, queryset)
 
     class Media:

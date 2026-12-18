@@ -1,23 +1,45 @@
-document.addEventListener("DOMContentLoaded", function () {
-  const inputElement = document.getElementById("id_mp3_file");
-  const durationElement = document.getElementById("id_duration");
+(function () {
+  function initMp3Duration() {
+    const inputElement = document.getElementById("id_mp3_file");
+    const durationElement = document.getElementById("id_duration");
 
-  if (!inputElement || !durationElement) {
-    return;
+    if (!inputElement || !durationElement) {
+      return;
+    }
+
+    let audioElement = inputElement.parentNode.querySelector("audio[data-mp3-preview]");
+    if (!audioElement) {
+      audioElement = document.createElement("audio");
+      audioElement.controls = true;
+      audioElement.setAttribute("data-mp3-preview", "1");
+      inputElement.parentNode.insertBefore(audioElement, inputElement.nextSibling);
+    }
+
+    function setDurationFromAudio() {
+      if (Number.isFinite(audioElement.duration) && audioElement.duration > 0) {
+        durationElement.value = audioElement.duration;
+      }
+    }
+
+    inputElement.addEventListener("change", function () {
+      const file = inputElement.files && inputElement.files[0];
+      if (!file) {
+        return;
+      }
+      if (audioElement.src && audioElement.src.startsWith("blob:")) {
+        URL.revokeObjectURL(audioElement.src);
+      }
+      audioElement.src = URL.createObjectURL(file);
+      audioElement.load();
+    });
+
+    audioElement.addEventListener("loadedmetadata", setDurationFromAudio);
+    audioElement.addEventListener("durationchange", setDurationFromAudio);
   }
 
-  const audioElement = document.createElement("audio");
-  audioElement.controls = true;
-  inputElement.parentNode.insertBefore(audioElement, inputElement.nextSibling);
-
-  inputElement.addEventListener("change", function () {
-    const file = inputElement.files[0];
-    if (file) {
-      audioElement.src = URL.createObjectURL(file);
-    }
-  });
-
-  audioElement.onloadedmetadata = function () {
-    durationElement.value = audioElement.duration;
-  };
-});
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", initMp3Duration);
+  } else {
+    initMp3Duration();
+  }
+})();

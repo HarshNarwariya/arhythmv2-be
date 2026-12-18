@@ -164,6 +164,9 @@ class SongAdminForm(forms.ModelForm):
             "languages",
         ]
 
+    class Media:
+        js = ("catalog/admin/js/mp3_duration.js",)
+
     def save(self, commit=True):
         instance = super().save(commit=False)
 

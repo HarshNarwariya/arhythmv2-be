@@ -172,3 +172,18 @@ CORS_ALLOWED_ORIGINS = env_csv(
     "CORS_ALLOWED_ORIGINS",
     "http://localhost:8080,http://127.0.0.1:8080",
 )
+
+# Catalog media: relative paths in DB are served from this public base URL (trailing slash optional).
+CATALOG_MEDIA_BASE_URL = os.getenv(
+    "CATALOG_MEDIA_BASE_URL",
+    "https://raw.githubusercontent.com/harshcore/arsongs-src-copy/main/",
+).rstrip("/")
+
+# GitHub repo used for admin uploads (images + MP3). Token needs repo contents write access.
+CATALOG_GITHUB_TOKEN = os.getenv("CATALOG_GITHUB_TOKEN", "")
+CATALOG_GITHUB_REPO_NAME = os.getenv("CATALOG_GITHUB_REPO_NAME", "")
+CATALOG_GITHUB_REPO_OWNER = os.getenv("CATALOG_GITHUB_REPO_OWNER", "")
+CATALOG_GITHUB_BRANCH_NAME = os.getenv("CATALOG_GITHUB_BRANCH_NAME", "main")
+
+CATALOG_IMAGE_MAX_BYTES = int(os.getenv("CATALOG_IMAGE_MAX_MB", "10")) * 1024 * 1024
+CATALOG_AUDIO_MAX_BYTES = int(os.getenv("CATALOG_AUDIO_MAX_MB", "50")) * 1024 * 1024

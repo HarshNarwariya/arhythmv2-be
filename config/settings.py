@@ -34,7 +34,7 @@ def env_csv(name: str, default: str) -> list[str]:
 SECRET_KEY = 'django-insecure-vz2!6vzbzdm*1)ama^^f%361*@unz!0a)$4a20z9q2v+91@ws%'
 
 # SECURITY WARNING: don't run with debug turned on in production!
-DEBUG = True
+DEBUG = os.getenv("DEBUG") == "True"
 
 ALLOWED_HOSTS = env_csv("ALLOWED_HOSTS", "localhost,127.0.0.1")
 

@@ -49,6 +49,11 @@ urlpatterns = [
         views.RecommendedForTodayView.as_view(),
         name="recommended-for-today",
     ),
+    path(
+        "songs/next-recommendation/",
+        views.SongNextRecommendationView.as_view(),
+        name="song-next-recommendation",
+    ),
     path("songs/<int:song_id>/", views.SongDetailView.as_view(), name="song-detail"),
     path(
         "albums/<int:album_id>/tracks/",

@@ -342,6 +342,30 @@ class RecommendedForTodayView(APIView):
         return Response({"results": data})
 
 
+class SongNextRecommendationView(APIView):
+    """Next song for system recommendation playback (placeholder: uniform random)."""
+
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request: Request) -> Response:
+        after_song_id_raw = request.query_params.get("after_song_id")
+        queryset = _playback_songs_queryset()
+        if after_song_id_raw:
+            try:
+                after_song_id = int(after_song_id_raw)
+            except (TypeError, ValueError):
+                return Response(
+                    {"detail": "Invalid after_song_id."},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+            queryset = queryset.exclude(pk=after_song_id)
+
+        song = queryset.order_by("?").first()
+        if song is None:
+            return Response({"detail": "No songs available."}, status=status.HTTP_404_NOT_FOUND)
+        return Response(PlaybackSongSerializer(song).data)
+
+
 class SongDetailView(APIView):
     permission_classes = [IsAuthenticated]
 

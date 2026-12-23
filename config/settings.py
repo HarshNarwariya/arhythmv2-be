@@ -52,6 +52,7 @@ INSTALLED_APPS = [
     'corsheaders',
     'api',
     'catalog',
+    'hyakutake',
     'accounts',
     'admin_actions',
 ]

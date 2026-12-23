@@ -11,7 +11,7 @@ from hyakutake.api.pagination import (
     parse_hyakutake_page,
     parse_hyakutake_page_size,
 )
-from django.db.models import Count
+from django.db.models import Count, Q
 
 from hyakutake.api.serializers import (
     HyakutakeAlbumDetailSerializer,
@@ -23,6 +23,16 @@ from hyakutake.models import Album, Media
 
 HYAKUTAKE_SHELF_DEFAULT_LIMIT = 12
 HYAKUTAKE_SHELF_MAX_LIMIT = 24
+HYAKUTAKE_SEARCH_MAX_LIMIT = 50
+HYAKUTAKE_SEARCH_DEFAULT_LIMIT = 8
+
+
+def _parse_search_limit(request: Request, default: int = HYAKUTAKE_SEARCH_DEFAULT_LIMIT) -> int:
+    try:
+        limit = int(request.query_params.get("limit", str(default)))
+    except (TypeError, ValueError):
+        limit = default
+    return max(1, min(limit, HYAKUTAKE_SEARCH_MAX_LIMIT))
 
 
 def _parse_shelf_limit(request: Request) -> int:
@@ -31,6 +41,58 @@ def _parse_shelf_limit(request: Request) -> int:
     except (TypeError, ValueError):
         limit = HYAKUTAKE_SHELF_DEFAULT_LIMIT
     return max(1, min(limit, HYAKUTAKE_SHELF_MAX_LIMIT))
+
+
+class HyakutakeSearchView(APIView):
+    """Search Hyakutake albums and media."""
+
+    permission_classes = [AllowAny]
+
+    def get(self, request: Request) -> Response:
+        limit = _parse_search_limit(request)
+        query = (request.query_params.get("q") or "").strip()
+        if len(query) < 1:
+            return Response({"query": "", "albums": [], "media": []})
+
+        albums = (
+            Album.objects.filter(Q(title__icontains=query) | Q(description__icontains=query))
+            .annotate(media_count=Count("media_items"))
+            .order_by("title")[:limit]
+        )
+        media_items = (
+            Media.objects.select_related("album")
+            .filter(
+                Q(title__icontains=query)
+                | Q(text_content__icontains=query)
+                | Q(album__title__icontains=query),
+            )
+            .distinct()
+            .order_by("album__title", "order", "id")[:limit]
+        )
+        return Response(
+            {
+                "query": query,
+                "albums": HyakutakeAlbumSerializer(albums, many=True).data,
+                "media": HyakutakeMediaSerializer(media_items, many=True).data,
+            }
+        )
+
+
+class HyakutakeAlbumListView(APIView):
+    """Paginated list of all Hyakutake albums."""
+
+    permission_classes = [AllowAny]
+
+    def get(self, request: Request) -> Response:
+        page = parse_hyakutake_page(request)
+        page_size = parse_hyakutake_page_size(request)
+        queryset = (
+            Album.objects.annotate(media_count=Count("media_items"))
+            .order_by("-created_at", "-id")
+        )
+        payload = paginate_queryset(queryset, page, page_size)
+        payload["results"] = HyakutakeAlbumSerializer(payload["results"], many=True).data
+        return Response(payload)
 
 
 class RecentHyakutakeAlbumsView(APIView):

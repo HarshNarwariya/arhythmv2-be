@@ -3,11 +3,13 @@ from django.urls import path
 from hyakutake.api import views
 
 urlpatterns = [
+    path("search/", views.HyakutakeSearchView.as_view(), name="hyakutake-search"),
     path(
         "albums/recent/",
         views.RecentHyakutakeAlbumsView.as_view(),
         name="hyakutake-recent-albums",
     ),
+    path("albums/", views.HyakutakeAlbumListView.as_view(), name="hyakutake-album-list"),
     path(
         "media/recommended-for-today/",
         views.RecommendedForTodayHyakutakeMediaView.as_view(),

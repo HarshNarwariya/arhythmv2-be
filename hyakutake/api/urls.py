@@ -13,4 +13,24 @@ urlpatterns = [
         views.RecommendedForTodayHyakutakeMediaView.as_view(),
         name="hyakutake-recommended-for-today",
     ),
+    path(
+        "albums/<int:album_id>/",
+        views.HyakutakeAlbumDetailView.as_view(),
+        name="hyakutake-album-detail",
+    ),
+    path(
+        "albums/<int:album_id>/media/",
+        views.HyakutakeAlbumMediaListView.as_view(),
+        name="hyakutake-album-media",
+    ),
+    path(
+        "albums/<int:album_id>/media/playlist/",
+        views.HyakutakeAlbumMediaPlaylistView.as_view(),
+        name="hyakutake-album-media-playlist",
+    ),
+    path(
+        "media/<int:media_id>/",
+        views.HyakutakeMediaDetailView.as_view(),
+        name="hyakutake-media-detail",
+    ),
 ]

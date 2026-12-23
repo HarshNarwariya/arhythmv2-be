@@ -24,6 +24,7 @@ class Media(models.Model):
         AUDIO = "audio", "Audio"
         TEXT = "text", "Text"
         IMAGE = "image", "Image"
+        PDF = "pdf", "PDF"
 
     title = models.CharField(max_length=255)
     media_type = models.CharField(max_length=10, choices=MediaType.choices)

@@ -3,7 +3,7 @@ from django.core.mail import send_mail
 
 
 def send_otp_email(*, to_email: str, otp_code: str, purpose_label: str) -> None:
-    subject = f"ARHYTHM — {purpose_label} code"
+    subject = f"ARhythm — {purpose_label} code"
     message = (
         f"Your verification code is: {otp_code}\n\n"
         f"This code expires in {settings.OTP_EXPIRY_MINUTES} minutes.\n"

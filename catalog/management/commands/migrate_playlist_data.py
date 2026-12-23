@@ -1,7 +1,7 @@
 """
 Import playlists from a legacy SQLite dump (db.playlist.sqlite3) into db.sqlite3.
 
-All playlists are assigned to one ARHYTHM user (default: harsh.narwariya11@gmail.com).
+All playlists are assigned to one ARhythm user (default: harsh.narwariya11@gmail.com).
 Legacy `user_id` values in the dump are ignored.
 
 Typical workflow (from backend/):

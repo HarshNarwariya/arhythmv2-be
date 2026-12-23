@@ -78,7 +78,7 @@ class EmailDBView(APIView):
         try:
             send_backup_email(
                 to_email=to_email,
-                subject="ARHYTHM — database backup (SQLite)",
+                subject="ARhythm — database backup (SQLite)",
                 body=f"Attached: {as_filename}",
                 attachment_path=str(db_path),
                 attachment_filename=as_filename,
@@ -124,7 +124,7 @@ class EmailDBJsonView(APIView):
 
             send_backup_email(
                 to_email=to_email,
-                subject="ARHYTHM — catalog backup (JSON)",
+                subject="ARhythm — catalog backup (JSON)",
                 body=f"Attached: {as_filename}",
                 attachment_path=str(temp_path),
                 attachment_filename=as_filename,

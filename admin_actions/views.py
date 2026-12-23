@@ -43,7 +43,7 @@ class DownloadDBView(APIView):
 
 
 class DownloadDBJsonView(APIView):
-    """Return catalog rows as JSON (v2-compatible export shape)."""
+    """Return catalog and Hyakutake rows as JSON (v2-compatible catalog + hyakutake keys)."""
 
     authentication_classes = []
     permission_classes = []
@@ -94,7 +94,7 @@ class EmailDBView(APIView):
 
 
 class EmailDBJsonView(APIView):
-    """Email catalog export JSON; temp file is removed after send."""
+    """Email catalog + Hyakutake export JSON; temp file is removed after send."""
 
     authentication_classes = []
     permission_classes = []
@@ -110,7 +110,7 @@ class EmailDBJsonView(APIView):
                 status=400,
             )
 
-        as_filename = request.query_params.get("as_filename", "arhythm-catalog.json")
+        as_filename = request.query_params.get("as_filename", "arhythm-backup.json")
         temp_path: Path | None = None
         try:
             with tempfile.NamedTemporaryFile(
@@ -124,7 +124,7 @@ class EmailDBJsonView(APIView):
 
             send_backup_email(
                 to_email=to_email,
-                subject="ARhythm — catalog backup (JSON)",
+                subject="ARhythm — catalog + Hyakutake backup (JSON)",
                 body=f"Attached: {as_filename}",
                 attachment_path=str(temp_path),
                 attachment_filename=as_filename,
